@@ -53,9 +53,17 @@ class Produto(db.Model):
         default=datetime.utcnow,
         onupdate=datetime.utcnow
     )
+
+    deletado_em = db.Column(
+        db.DateTime,
+        nullable=True
+    )
+
+    # RELACIONAMENTOS
+
     empresa = db.relationship(
-    "Empresa",
-    back_populates="produtos"
+        "Empresa",
+        back_populates="produtos"
     )
 
     categoria = db.relationship(
@@ -72,5 +80,6 @@ class Produto(db.Model):
         "ItemVenda",
         back_populates="produto"
     )
+
     def __repr__(self):
         return f"<Produto {self.id}>"
