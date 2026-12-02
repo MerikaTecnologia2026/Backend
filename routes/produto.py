@@ -1,3 +1,4 @@
+
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt
 
@@ -8,16 +9,30 @@ produto = Blueprint("produto", __name__)
 
 
 # ==========================================================
-# CADASTRAR PRODUTO
+# SERIALIZAÇÃO
+# ==========================================================
+
+def produto_to_dict(produto):
+
+    return {
+        "id": produto.id,
+        "nome": produto.nome,
+        "valor_unitario": float(produto.valor_unitario),
+        "ativo": produto.ativo
+    }
+
+
+# ==========================================================
+# CADASTRAR PRODUTO OU SERVIÇO
 # ==========================================================
 
 @produto.route("/register", methods=["POST"])
 @jwt_required()
 def register():
 
-    dados = request.get_json()
+    dados = request.get_json(silent=True)
 
-    empresa_id = get_jwt()["empresa_id"]
+    empresa_id = get_jwt().get("empresa_id")
 
     novo_produto = ProdutoService.registrar(
         dados,
@@ -25,38 +40,30 @@ def register():
     )
 
     return jsonify({
-        "mensagem": "Produto cadastrado com sucesso.",
-        "id": novo_produto.id
+        "mensagem": "Cadastro realizado com sucesso.",
+        "id": novo_produto.id,
+        "produto": produto_to_dict(novo_produto)
     }), 201
 
 
 # ==========================================================
-# LISTAR PRODUTOS
+# LISTAR PRODUTOS E SERVIÇOS
 # ==========================================================
 
 @produto.route("/", methods=["GET"])
 @jwt_required()
 def listar():
 
-    empresa_id = get_jwt()["empresa_id"]
+    empresa_id = get_jwt().get("empresa_id")
 
     produtos = ProdutoService.listar(
         empresa_id
     )
 
-    lista = []
-
-    for produto in produtos:
-
-        lista.append({
-            "id": produto.id,
-            "nome": produto.nome,
-            "descricao": produto.descricao,
-            "valor_unitario": float(produto.valor_unitario),
-            "estoque": produto.estoque,
-            "ativo": produto.ativo,
-            "categoria_id": produto.categoria_id
-        })
+    lista = [
+        produto_to_dict(item)
+        for item in produtos
+    ]
 
     return jsonify(lista), 200
 
@@ -69,35 +76,29 @@ def listar():
 @jwt_required()
 def buscar_produto(id):
 
-    empresa_id = get_jwt()["empresa_id"]
+    empresa_id = get_jwt().get("empresa_id")
 
     produto = ProdutoService.buscar_por_id(
         id,
         empresa_id
     )
 
-    return jsonify({
-        "id": produto.id,
-        "nome": produto.nome,
-        "descricao": produto.descricao,
-        "valor_unitario": float(produto.valor_unitario),
-        "estoque": produto.estoque,
-        "ativo": produto.ativo,
-        "categoria_id": produto.categoria_id
-    }), 200
+    return jsonify(
+        produto_to_dict(produto)
+    ), 200
 
 
 # ==========================================================
-# ATUALIZAR PRODUTO
+# ATUALIZAR PRODUTO OU SERVIÇO
 # ==========================================================
 
 @produto.route("/<int:id>", methods=["PUT"])
 @jwt_required()
 def atualizar(id):
 
-    dados = request.get_json()
+    dados = request.get_json(silent=True)
 
-    empresa_id = get_jwt()["empresa_id"]
+    empresa_id = get_jwt().get("empresa_id")
 
     produto_atualizado = ProdutoService.atualizar(
         id,
@@ -106,20 +107,21 @@ def atualizar(id):
     )
 
     return jsonify({
-        "mensagem": "Produto atualizado com sucesso.",
-        "id": produto_atualizado.id
+        "mensagem": "Cadastro atualizado com sucesso.",
+        "id": produto_atualizado.id,
+        "produto": produto_to_dict(produto_atualizado)
     }), 200
 
 
 # ==========================================================
-# DELETAR PRODUTO
+# DELETAR PRODUTO OU SERVIÇO
 # ==========================================================
 
 @produto.route("/<int:id>", methods=["DELETE"])
 @jwt_required()
 def deletar(id):
 
-    empresa_id = get_jwt()["empresa_id"]
+    empresa_id = get_jwt().get("empresa_id")
 
     ProdutoService.deletar(
         id,
@@ -127,5 +129,5 @@ def deletar(id):
     )
 
     return jsonify({
-        "mensagem": "Produto removido com sucesso."
+        "mensagem": "Cadastro removido com sucesso."
     }), 200

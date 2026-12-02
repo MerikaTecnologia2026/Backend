@@ -1,3 +1,4 @@
+
 from datetime import datetime
 
 from extensions import db
@@ -20,8 +21,8 @@ class Categoria(db.Model):
     )
 
     nome = db.Column(
-    db.String(150),
-    nullable=False
+        db.String(150),
+        nullable=False
     )
 
     tipo = db.Column(
@@ -46,14 +47,13 @@ class Categoria(db.Model):
         nullable=True
     )
 
+    # ======================================================
+    # RELACIONAMENTOS
+    # ======================================================
+
     empresa = db.relationship(
         "Empresa",
         back_populates="categorias"
-    )
-
-    produtos = db.relationship(
-        "Produto",
-        back_populates="categoria"
     )
 
     receitas = db.relationship(

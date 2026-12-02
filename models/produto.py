@@ -1,11 +1,16 @@
+
 from datetime import datetime
 from extensions import db
 
 
 class Produto(db.Model):
+
     __tablename__ = "produtos"
 
-    id = db.Column(db.Integer, primary_key=True)
+    id = db.Column(
+        db.Integer,
+        primary_key=True
+    )
 
     empresa_id = db.Column(
         db.Integer,
@@ -14,24 +19,17 @@ class Produto(db.Model):
         index=True
     )
 
-    categoria_id = db.Column(
-        db.Integer,
-        db.ForeignKey("categorias.id"),
-        nullable=True,
-        index=True
-    )
-
     nome = db.Column(
         db.String(150),
         nullable=False
     )
 
-    descricao = db.Column(db.Text)
-
     valor_unitario = db.Column(
         db.Numeric(10, 2),
         nullable=False
     )
+
+    descricao = db.Column(db.Text)
 
     estoque = db.Column(
         db.Integer,
@@ -59,15 +57,12 @@ class Produto(db.Model):
         nullable=True
     )
 
+    # ======================================================
     # RELACIONAMENTOS
+    # ======================================================
 
     empresa = db.relationship(
         "Empresa",
-        back_populates="produtos"
-    )
-
-    categoria = db.relationship(
-        "Categoria",
         back_populates="produtos"
     )
 
@@ -82,4 +77,4 @@ class Produto(db.Model):
     )
 
     def __repr__(self):
-        return f"<Produto {self.id}>"
+        return f"<Produto {self.nome}>"
