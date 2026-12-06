@@ -57,10 +57,7 @@ class Cliente(db.Model):
         back_populates="clientes"
     )
 
-    orcamentos = db.relationship(
-        "Orcamento",
-        back_populates="cliente"
-    )
+   
 
     vendas = db.relationship(
         "Venda",

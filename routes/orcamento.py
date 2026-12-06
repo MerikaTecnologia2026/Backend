@@ -15,7 +15,6 @@ def orcamento_to_dict(orcamento):
     return {
         "id": orcamento.id,
         "empresa_id": orcamento.empresa_id,
-        "cliente_id": orcamento.cliente_id,
 
         # Dados do cliente
         "cliente_nome": orcamento.cliente_nome,
