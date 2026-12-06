@@ -297,15 +297,14 @@ class OrcamentoPDFService:
         # CONDIÇÕES E TOTAIS
         # ======================================
 
-        condicoes = [
-            paragrafo("Condições", 12, True, azul),
-            Spacer(1, 6),
-            paragrafo(
-                orcamento.observacao
-                or "Nenhuma condição adicional informada.",
-                9
-            )
-        ]
+        condicoes = []
+
+        if orcamento.observacao and orcamento.observacao.strip():
+            condicoes = [
+                paragrafo("Informações adicionais", 12, True, azul),
+                Spacer(1, 6),
+                paragrafo(orcamento.observacao.strip(), 9)
+            ]
 
         valores = [
             [
