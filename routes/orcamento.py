@@ -230,3 +230,30 @@ def gerar_pdf(orcamento_id):
         as_attachment=True,
         download_name=f"orcamento-{orcamento_id:04d}.pdf"
     )
+# ==========================================================
+# ATUALIZAR ORÇAMENTO COMPLETO
+# ==========================================================
+
+@orcamento_bp.route(
+    "/<int:orcamento_id>/completo",
+    methods=["PUT"]
+)
+@jwt_required()
+def atualizar_completo(orcamento_id):
+
+    dados = request.get_json()
+
+    claims = get_jwt()
+
+    empresa_id = claims.get("empresa_id")
+
+    orcamento = OrcamentoService.atualizar_completo(
+        orcamento_id,
+        dados,
+        empresa_id
+    )
+
+    return jsonify({
+        "mensagem": "Orçamento atualizado com sucesso",
+        "orcamento": orcamento_to_dict(orcamento)
+    }), 200
