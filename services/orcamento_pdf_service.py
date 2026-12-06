@@ -1,11 +1,12 @@
 
 from io import BytesIO
+import re
 from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
-from reportlab.lib.enums import TA_RIGHT
+from reportlab.lib.enums import TA_RIGHT, TA_CENTER
 from reportlab.lib.utils import ImageReader
 from reportlab.platypus import (
     SimpleDocTemplate,
@@ -52,6 +53,25 @@ class OrcamentoPDFService:
         )
 
         elementos = []
+        largura_util = documento.width - 12
+
+        def formatar_documento(valor):
+            n = re.sub(r"\D", "", str(valor or ""))
+            if len(n) == 14:
+                return f"{n[:2]}.{n[2:5]}.{n[5:8]}/{n[8:12]}-{n[12:]}"
+            if len(n) == 11:
+                return f"{n[:3]}.{n[3:6]}.{n[6:9]}-{n[9:]}"
+            return valor or "—"
+
+        def formatar_telefone(valor):
+            n = re.sub(r"\D", "", str(valor or ""))
+            if len(n) in (10, 11):
+                return f"({n[:2]}) {n[2:-4]}-{n[-4:]}"
+            return valor or "—"
+
+        def formatar_cep(valor):
+            n = re.sub(r"\D", "", str(valor or ""))
+            return f"{n[:5]}-{n[5:]}" if len(n) == 8 else (valor or "—")
 
         def moeda(valor):
             valor = valor or 0
@@ -83,7 +103,7 @@ class OrcamentoPDFService:
             )
 
             return Paragraph(
-                escape(str(valor or "—")),
+                escape(str(valor if valor is not None and valor != "" else "—")).replace("\n", "<br/>"),
                 estilo
             )
 
@@ -97,7 +117,7 @@ class OrcamentoPDFService:
         )
 
         logo = Table(
-            [[paragrafo(iniciais, 22, True, branco)]],
+            [[paragrafo(iniciais, 22, True, branco, TA_CENTER)]],
             colWidths=[55],
             rowHeights=[55]
         )
@@ -105,7 +125,8 @@ class OrcamentoPDFService:
         logo.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, -1), azul),
             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("LEFTPADDING", (0, 0), (-1, -1), 12)
+            ("LEFTPADDING", (0, 0), (-1, -1), 0),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 0)
         ]))
 
         if empresa.logo:
@@ -135,32 +156,27 @@ class OrcamentoPDFService:
         # DADOS DA EMPRESA
         # ======================================
 
-        endereco_empresa = ", ".join(
-            str(valor)
-            for valor in [
-                empresa.endereco,
-                empresa.cidade,
-                empresa.estado,
-                empresa.cep
-            ]
-            if valor
+        cidade_estado = " - ".join(
+            str(v).strip() for v in (empresa.cidade, empresa.estado) if v
         )
-
-        contato_empresa = " | ".join(
-            str(valor)
-            for valor in [
-                empresa.telefone,
-                empresa.email
-            ]
-            if valor
-        )
-
         dados_empresa = [
-            paragrafo(empresa.nome, 15, True, azul),
-            paragrafo(f"CNPJ: {empresa.cnpj}", 9),
-            paragrafo(endereco_empresa, 8),
-            paragrafo(contato_empresa, 8)
+            paragrafo(empresa.nome, 17, True, azul),
+            Spacer(1, 3),
+            paragrafo(f"CNPJ: {formatar_documento(empresa.cnpj)}", 9),
+            Spacer(1, 4),
         ]
+        if empresa.endereco:
+            dados_empresa.append(paragrafo(empresa.endereco, 9))
+        if cidade_estado:
+            dados_empresa.append(paragrafo(cidade_estado, 9))
+        if empresa.cep:
+            dados_empresa.append(paragrafo(f"CEP: {formatar_cep(empresa.cep)}", 9))
+        if empresa.telefone or empresa.email:
+            dados_empresa.append(Spacer(1, 4))
+        if empresa.telefone:
+            dados_empresa.append(paragrafo(f"Telefone: {formatar_telefone(empresa.telefone)}", 9))
+        if empresa.email:
+            dados_empresa.append(paragrafo(empresa.email, 9))
 
         emissao = (
             orcamento.criado_em.strftime("%d/%m/%Y")
@@ -168,42 +184,27 @@ class OrcamentoPDFService:
             else "—"
         )
 
-        identificacao = Table([
-            [paragrafo("ORÇAMENTO", 11, True, branco)],
-            [paragrafo(
-                f"Nº {orcamento.id:04d}",
-                18,
-                True,
-                branco
-            )],
-            [paragrafo(
-                f"Emitido em {emissao}",
-                8,
-                False,
-                branco
-            )]
-        ], colWidths=[125])
-
-        identificacao.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, -1), azul),
-            ("LEFTPADDING", (0, 0), (-1, -1), 10),
-            ("TOPPADDING", (0, 0), (-1, -1), 5),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 5)
-        ]))
+        identificacao = [
+            paragrafo(f"Orçamento nº {orcamento.id:04d}", 10, True, azul, TA_RIGHT),
+            paragrafo(emissao, 9, alinhamento=TA_RIGHT)
+        ]
 
         cabecalho = Table(
             [[logo, dados_empresa, identificacao]],
-            colWidths=[65, 321, 137]
+            colWidths=[68, largura_util - 199, 131]
         )
 
         cabecalho.setStyle(TableStyle([
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
             ("LEFTPADDING", (0, 0), (-1, -1), 0),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 6)
+            ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+            ("RIGHTPADDING", (2, 0), (2, 0), 0),
+            ("LINEBELOW", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 12)
         ]))
 
         elementos.append(cabecalho)
-        elementos.append(Spacer(1, 25))
+        elementos.append(Spacer(1, 18))
 
         # ======================================
         # DADOS DO CLIENTE
@@ -216,22 +217,15 @@ class OrcamentoPDFService:
             ]
 
         cliente = Table([
-            [
-                campo("Cliente", orcamento.cliente_nome),
-                campo("CNPJ / CPF", orcamento.cliente_cnpj_cpf),
-                campo("Emissão", emissao)
-            ],
-            [
-                campo("Endereço", orcamento.cliente_endereco),
-                campo("Contato", orcamento.cliente_contato),
-                campo(
-                    "Situação",
-                    (orcamento.status or "").capitalize()
-                )
-            ]
-        ], colWidths=[245, 165, 113])
+            [paragrafo("Dados do cliente", 11, True, azul), ""],
+            [campo("Cliente", orcamento.cliente_nome),
+             campo("CNPJ / CPF", formatar_documento(orcamento.cliente_cnpj_cpf))],
+            [campo("Endereço", orcamento.cliente_endereco),
+             campo("Contato", formatar_telefone(orcamento.cliente_contato))]
+        ], colWidths=[largura_util * 0.60, largura_util * 0.40])
 
         cliente.setStyle(TableStyle([
+            ("SPAN", (0, 0), (1, 0)),
             ("BACKGROUND", (0, 0), (-1, -1), cinza),
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
             ("LEFTPADDING", (0, 0), (-1, -1), 12),
@@ -280,7 +274,7 @@ class OrcamentoPDFService:
 
         tabela = Table(
             linhas,
-            colWidths=[253, 50, 110, 110],
+            colWidths=[largura_util - 250, 45, 100, 105],
             repeatRows=1
         )
 
@@ -362,7 +356,7 @@ class OrcamentoPDFService:
 
         resumo = Table(
             [[condicoes, totais]],
-            colWidths=[296, 227]
+            colWidths=[largura_util - 227, 227]
         )
 
         resumo.setStyle(TableStyle([
@@ -377,16 +371,17 @@ class OrcamentoPDFService:
         # ======================================
 
         assinatura = Table([
-            ["", ""],
+            ["", "", ""],
             [
-                paragrafo("Assinatura do cliente", 9),
-                paragrafo("Data do aceite", 9)
+                paragrafo("Assinatura do cliente", 9, alinhamento=TA_CENTER),
+                "",
+                paragrafo("Data", 9, alinhamento=TA_CENTER)
             ]
-        ], colWidths=[330, 193])
+        ], colWidths=[largura_util - 170, 30, 140])
 
         assinatura.setStyle(TableStyle([
             ("LINEABOVE", (0, 1), (0, 1), 0.7, texto),
-            ("LINEABOVE", (1, 1), (1, 1), 0.7, texto),
+            ("LINEABOVE", (2, 1), (2, 1), 0.7, texto),
             ("TOPPADDING", (0, 1), (-1, 1), 8)
         ]))
 
