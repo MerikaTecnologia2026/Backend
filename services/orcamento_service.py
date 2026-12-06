@@ -9,6 +9,13 @@ from models.item_orcamento import ItemOrcamento
 class OrcamentoService:
 
     @staticmethod
+    def validar_status(status):
+        permitidos = {"RASCUNHO", "ENVIADO", "APROVADO", "RECUSADO", "CANCELADO"}
+        if not isinstance(status, str) or status not in permitidos:
+            raise BadRequest("Status inválido")
+        return status
+
+    @staticmethod
     def validar_valor(valor, campo):
         try:
             valor = Decimal(str(valor))
@@ -108,7 +115,7 @@ class OrcamentoService:
             desconto=desconto,
             subtotal=subtotal,
             total=total,
-            status=dados.get("status", "RASCUNHO"),
+            status=OrcamentoService.validar_status(dados.get("status", "RASCUNHO")),
             observacao=dados.get("observacao")
         )
 
@@ -228,7 +235,7 @@ class OrcamentoService:
         orcamento.total = total
 
         if "status" in dados:
-            orcamento.status = dados["status"]
+            orcamento.status = OrcamentoService.validar_status(dados["status"])
 
         if "observacao" in dados:
             orcamento.observacao = dados["observacao"]
