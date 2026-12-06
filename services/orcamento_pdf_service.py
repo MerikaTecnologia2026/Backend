@@ -216,26 +216,34 @@ class OrcamentoPDFService:
                 paragrafo(valor, 10)
             ]
 
-        cliente = Table([
-            [paragrafo("Dados do cliente", 11, True, azul), ""],
-            [campo("Cliente", orcamento.cliente_nome),
-             campo("CNPJ / CPF", formatar_documento(orcamento.cliente_cnpj_cpf))],
-            [campo("Endereço", orcamento.cliente_endereco),
-             campo("Contato", formatar_telefone(orcamento.cliente_contato))]
-        ], colWidths=[largura_util * 0.60, largura_util * 0.40])
+        campos_cliente = [campo("Cliente", orcamento.cliente_nome)]
+        for rotulo, valor, formatador in [
+            ("CNPJ / CPF", orcamento.cliente_cnpj_cpf, formatar_documento),
+            ("Endereço", orcamento.cliente_endereco, lambda v: v),
+            ("Contato", orcamento.cliente_contato, formatar_telefone),
+        ]:
+            if valor and str(valor).strip():
+                campos_cliente.append(campo(rotulo, formatador(valor)))
+
+        linhas_cliente = [[paragrafo("Dados do cliente", 11, True, azul), ""]]
+        for i in range(0, len(campos_cliente), 2):
+            linha = campos_cliente[i:i + 2]
+            linhas_cliente.append(linha + [""] * (2 - len(linha)))
+
+        cliente = Table(linhas_cliente, colWidths=[largura_util * 0.60, largura_util * 0.40])
 
         cliente.setStyle(TableStyle([
             ("SPAN", (0, 0), (1, 0)),
             ("BACKGROUND", (0, 0), (-1, -1), cinza),
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
             ("LEFTPADDING", (0, 0), (-1, -1), 12),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 10),
-            ("TOPPADDING", (0, 0), (-1, -1), 10),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 10)
+            ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4)
         ]))
 
         elementos.append(cliente)
-        elementos.append(Spacer(1, 24))
+        elementos.append(Spacer(1, 16))
 
         # ======================================
         # ITENS DO ORÇAMENTO
@@ -248,15 +256,17 @@ class OrcamentoPDFService:
         elementos.append(Spacer(1, 10))
 
         linhas = [[
+            paragrafo("Item", 9, True, branco, TA_CENTER),
             paragrafo("Descrição", 9, True, branco),
             paragrafo("Qtd.", 9, True, branco, TA_RIGHT),
             paragrafo("Valor unit.", 9, True, branco, TA_RIGHT),
             paragrafo("Total", 9, True, branco, TA_RIGHT)
         ]]
 
-        for item in orcamento.itens:
+        for indice, item in enumerate(orcamento.itens, start=1):
 
             linhas.append([
+                paragrafo(f"{indice:02d}", 9, alinhamento=TA_CENTER),
                 paragrafo(item.descricao, 9),
                 paragrafo(
                     item.quantidade, 9,
@@ -274,7 +284,7 @@ class OrcamentoPDFService:
 
         tabela = Table(
             linhas,
-            colWidths=[largura_util - 250, 45, 100, 105],
+            colWidths=[35, largura_util - 285, 45, 100, 105],
             repeatRows=1
         )
 
@@ -284,14 +294,14 @@ class OrcamentoPDFService:
                 branco, cinza
             ]),
             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("TOPPADDING", (0, 0), (-1, -1), 11),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 11),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
             ("LINEBELOW", (0, 1), (-1, -1),
              0.5, colors.HexColor("#E2E8F0"))
         ]))
 
         elementos.append(tabela)
-        elementos.append(Spacer(1, 25))
+        elementos.append(Spacer(1, 16))
 
         # ======================================
         # CONDIÇÕES E TOTAIS
@@ -314,16 +324,15 @@ class OrcamentoPDFService:
                     10, alinhamento=TA_RIGHT
                 )
             ],
-            [
-                paragrafo("Frete", 9, True),
-                paragrafo(
-                    moeda(orcamento.frete),
-                    10, alinhamento=TA_RIGHT
-                )
-            ]
         ]
 
-        if orcamento.desconto:
+        if orcamento.frete and orcamento.frete > 0:
+            valores.append([
+                paragrafo("Frete", 9, True),
+                paragrafo(moeda(orcamento.frete), 10, alinhamento=TA_RIGHT)
+            ])
+
+        if orcamento.desconto and orcamento.desconto > 0:
             valores.append([
                 paragrafo("Desconto", 9, True),
                 paragrafo(
@@ -333,29 +342,29 @@ class OrcamentoPDFService:
             ])
 
         valores.append([
-            paragrafo("Total", 13, True, branco),
+            paragrafo("Total", 11, True, branco),
             paragrafo(
                 moeda(orcamento.total),
-                15, True, branco, TA_RIGHT
+                12, True, branco, TA_RIGHT
             )
         ])
 
         totais = Table(
             valores,
-            colWidths=[90, 125]
+            colWidths=[70, 110]
         )
 
         totais.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, -2), cinza),
             ("BACKGROUND", (0, -1), (-1, -1), azul),
             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("TOPPADDING", (0, 0), (-1, -1), 10),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 10)
+            ("TOPPADDING", (0, 0), (-1, -1), 5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 5)
         ]))
 
         resumo = Table(
             [[condicoes, totais]],
-            colWidths=[largura_util - 227, 227]
+            colWidths=[largura_util - 192, 192]
         )
 
         resumo.setStyle(TableStyle([
@@ -363,7 +372,7 @@ class OrcamentoPDFService:
         ]))
 
         elementos.append(resumo)
-        elementos.append(Spacer(1, 65))
+        elementos.append(Spacer(1, 42))
 
         # ======================================
         # ASSINATURA
