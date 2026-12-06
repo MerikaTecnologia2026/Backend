@@ -2,6 +2,8 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt
 
 from services.orcamento_service import OrcamentoService
+from flask import send_file
+from services.orcamento_pdf_service import OrcamentoPDFService
 
 
 orcamento_bp = Blueprint(
@@ -208,3 +210,23 @@ def excluir(orcamento_id):
     return jsonify({
         "mensagem": "Orçamento excluído com sucesso"
     }), 200
+
+@orcamento_bp.route("/<int:orcamento_id>/pdf", methods=["GET"])
+@jwt_required()
+def gerar_pdf(orcamento_id):
+
+    claims = get_jwt()
+
+    empresa_id = claims.get("empresa_id")
+
+    pdf = OrcamentoPDFService.gerar(
+        orcamento_id,
+        empresa_id
+    )
+
+    return send_file(
+        pdf,
+        mimetype="application/pdf",
+        as_attachment=True,
+        download_name=f"orcamento-{orcamento_id:04d}.pdf"
+    )
