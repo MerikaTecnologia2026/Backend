@@ -24,6 +24,7 @@ from routes.produto import produto
 
 from routes.item_venda import item_venda_bp
 from routes.orcamento import orcamento_bp
+from routes.item_orcamento import item_orcamento_bp
 
 from routes.despesa import despesa_bp
 from routes.receita import receita_bp
@@ -96,6 +97,10 @@ app.register_blueprint(
 app.register_blueprint(
     orcamento_bp,
     url_prefix="/orcamento"
+)
+app.register_blueprint(
+    item_orcamento_bp,
+    url_prefix="/item-orcamento"
 )
 
 app.register_blueprint(
