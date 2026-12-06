@@ -13,11 +13,34 @@ class Orcamento(db.Model):
         nullable=False,
         index=True
     )
+
+    # Cliente cadastrado (opcional)
     cliente_id = db.Column(
         db.Integer,
         db.ForeignKey("clientes.id"),
-        nullable=False,
+        nullable=True,
         index=True
+    )
+
+    # Dados do cliente informados no orçamento
+    cliente_nome = db.Column(
+        db.String(150),
+        nullable=True
+    )
+
+    cliente_cnpj_cpf = db.Column(
+        db.String(20),
+        nullable=True
+    )
+
+    cliente_contato = db.Column(
+        db.String(30),
+        nullable=True
+    )
+
+    cliente_endereco = db.Column(
+        db.String(255),
+        nullable=True
     )
 
     frete = db.Column(
@@ -57,11 +80,13 @@ class Orcamento(db.Model):
         default=datetime.utcnow,
         onupdate=datetime.utcnow
     )
+
     deletado_em = db.Column(
-    db.DateTime,
-    nullable=True
+        db.DateTime,
+        nullable=True
     )
 
+    # Relacionamentos
     empresa = db.relationship(
         "Empresa",
         back_populates="orcamentos"
@@ -77,5 +102,6 @@ class Orcamento(db.Model):
         back_populates="orcamento",
         cascade="all, delete-orphan"
     )
+
     def __repr__(self):
-     return f"<Orcamento {self.id}>"
+        return f"<Orcamento {self.id}>"

@@ -17,6 +17,12 @@ def orcamento_to_dict(orcamento):
         "empresa_id": orcamento.empresa_id,
         "cliente_id": orcamento.cliente_id,
 
+        # Dados do cliente
+        "cliente_nome": orcamento.cliente_nome,
+        "cliente_cnpj_cpf": orcamento.cliente_cnpj_cpf,
+        "cliente_contato": orcamento.cliente_contato,
+        "cliente_endereco": orcamento.cliente_endereco,
+
         "frete": (
             str(orcamento.frete)
             if orcamento.frete is not None
