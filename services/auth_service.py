@@ -3,6 +3,7 @@ from datetime import datetime
 from flask_jwt_extended import create_access_token
 from werkzeug.security import check_password_hash, generate_password_hash
 from email_validator import validate_email, EmailNotValidError
+from sqlalchemy.exc import IntegrityError
 
 from extensions import db
 from models.usuario import Usuario
@@ -15,29 +16,20 @@ from exceptions.api_exception import BadRequest, Unauthorized
 
 def validar_senha(senha):
 
-    if not isinstance(senha, str) or len(senha) < 6:
+    if not isinstance(senha, str):
+        raise BadRequest("Informe uma senha válida.")
+
+    if len(senha) < 15:
         raise BadRequest(
-            "A senha deve ter no mínimo 6 caracteres."
+            "A senha deve ter no mínimo 15 caracteres."
         )
 
-    sequencias = [
-        "0123456789",
-        "9876543210",
-        "abcdefghijklmnopqrstuvwxyz",
-        "zyxwvutsrqponmlkjihgfedcba"
-    ]
+    if len(senha) > 128:
+        raise BadRequest(
+            "A senha deve ter no máximo 128 caracteres."
+        )
 
     senha_normalizada = senha.lower()
-
-    for sequencia in sequencias:
-        for i in range(len(sequencia) - 5):
-            trecho = sequencia[i:i + 6]
-
-            if trecho in senha_normalizada:
-                raise BadRequest(
-                    "A senha não pode conter sequências "
-                   
-                )
 
     if len(set(senha)) == 1:
         raise BadRequest(
@@ -45,12 +37,13 @@ def validar_senha(senha):
         )
 
     senhas_comuns = [
-        "123123",
-        "121212",
-        "senha123",
-        "password",
-        "qwerty",
-        "abc123"
+        "123456789012345",
+        "123456789123456",
+        "1234567890123456",
+        "senha1234567890",
+        "password123456789",
+        "qwerty123456789",
+        "abcdefghijklmnop"
     ]
 
     if senha_normalizada in senhas_comuns:
@@ -63,18 +56,25 @@ def validar_senha(senha):
 # VALIDAÇÃO DE E-MAIL
 # ========================================
 
-def validar_email(email):
+def validar_email(email, verificar_dominio=True):
 
-    if not isinstance(email, str):
+    if not isinstance(email, str) or not email.strip():
         raise BadRequest("Informe um e-mail válido.")
 
     try:
         resultado = validate_email(
             email.strip().lower(),
-            check_deliverability=True
+            check_deliverability=verificar_dominio
         )
 
-        return resultado.normalized
+        email_normalizado = resultado.normalized
+
+        if len(email_normalizado) > 150:
+            raise BadRequest(
+                "O e-mail deve ter no máximo 150 caracteres."
+            )
+
+        return email_normalizado
 
     except EmailNotValidError:
         raise BadRequest(
@@ -88,28 +88,58 @@ def validar_email(email):
 
 class AuthService:
 
+    # ========================================
+    # LOGIN
+    # ========================================
+
     @staticmethod
     def login(dados):
 
-        usuario = Usuario.query.filter_by(
-            email=dados["email"].strip().lower()
-        ).first()
+        if not isinstance(dados, dict):
+            raise BadRequest("Dados de login inválidos.")
 
-        if not usuario:
+        email = dados.get("email")
+        senha = dados.get("senha")
+
+        if not isinstance(email, str) or not email.strip():
+            raise BadRequest("E-mail é obrigatório.")
+
+        if not isinstance(senha, str) or not senha:
+            raise BadRequest("Senha é obrigatória.")
+
+        if len(senha) > 128:
             raise Unauthorized("E-mail ou senha inválidos.")
 
-        if not usuario.ativo:
-            raise Unauthorized("Usuário desativado.")
+        # Validar e normalizar e-mail sem consultar DNS
+        email_validado = validar_email(
+            email,
+            verificar_dominio=False
+        )
 
-        if usuario.empresa and usuario.empresa.deletado_em is not None:
-            raise Unauthorized("Empresa desativada.")
+        # Buscar usuário
+        usuario = Usuario.query.filter_by(
+            email=email_validado
+        ).first()
 
-        if not check_password_hash(
+        # Validar credenciais
+        if not usuario or not check_password_hash(
             usuario.senha_hash,
-            dados["senha"]
+            senha
         ):
             raise Unauthorized("E-mail ou senha inválidos.")
 
+        # Verificar situação do usuário
+        if not usuario.ativo or usuario.deletado_em is not None:
+            raise Unauthorized("Usuário desativado.")
+
+        # Verificar situação da empresa
+        if usuario.empresa and (
+            not usuario.empresa.ativo
+            or usuario.empresa.deletado_em is not None
+        ):
+            raise Unauthorized("Empresa desativada.")
+
+        # Gerar token de acesso
         token = create_access_token(
             identity=str(usuario.id),
             additional_claims={
@@ -118,10 +148,16 @@ class AuthService:
             }
         )
 
-        usuario.ultimo_login = datetime.utcnow()
+        # Atualizar último acesso
+        try:
+            usuario.ultimo_login = datetime.utcnow()
+            db.session.commit()
 
-        db.session.commit()
+        except Exception:
+            db.session.rollback()
+            raise
 
+        # Retornar dados de autenticação
         return {
             "access_token": token,
             "usuario": {
@@ -137,21 +173,31 @@ class AuthService:
     @staticmethod
     def register(dados):
 
-        if not dados.get("nome"):
+        if not isinstance(dados, dict):
+            raise BadRequest("Dados de cadastro inválidos.")
+
+        nome = dados.get("nome")
+        email = dados.get("email")
+        senha = dados.get("senha")
+
+        # Validar nome
+        if not isinstance(nome, str) or not nome.strip():
             raise BadRequest("Nome é obrigatório.")
 
-        if not dados.get("email"):
-            raise BadRequest("E-mail é obrigatório.")
+        nome = nome.strip()
 
-        if not dados.get("senha"):
-            raise BadRequest("Senha é obrigatória.")
+        if len(nome) > 150:
+            raise BadRequest(
+                "O nome deve ter no máximo 150 caracteres."
+            )
 
         # Validar e-mail
-        email_validado = validar_email(dados["email"])
+        email_validado = validar_email(email)
 
         # Validar senha
-        validar_senha(dados["senha"])
+        validar_senha(senha)
 
+        # Verificar se o usuário já existe
         usuario_existente = Usuario.query.filter_by(
             email=email_validado
         ).first()
@@ -159,10 +205,11 @@ class AuthService:
         if usuario_existente:
             raise BadRequest("E-mail já cadastrado.")
 
+        # Criar usuário com permissões definidas pelo servidor
         usuario = Usuario(
-            nome=dados["nome"].strip(),
+            nome=nome,
             email=email_validado,
-            senha_hash=generate_password_hash(dados["senha"]),
+            senha_hash=generate_password_hash(senha),
             tipo="usuario",
             ativo=True,
             empresa_id=None
@@ -173,6 +220,14 @@ class AuthService:
             db.session.commit()
 
             return usuario
+
+        except IntegrityError:
+            db.session.rollback()
+
+            raise BadRequest(
+                "Não foi possível concluir o cadastro. "
+                "Verifique os dados informados."
+            )
 
         except Exception:
             db.session.rollback()
