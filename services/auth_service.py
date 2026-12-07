@@ -1,13 +1,24 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from flask_jwt_extended import create_access_token
 from werkzeug.security import check_password_hash, generate_password_hash
 from email_validator import validate_email, EmailNotValidError
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.dialects.postgresql import insert
+from werkzeug.exceptions import TooManyRequests
 
 from extensions import db
 from models.usuario import Usuario
+from models.tentativa_login import TentativaLogin
 from exceptions.api_exception import BadRequest, Unauthorized
+
+
+# ========================================
+# CONFIGURAÇÕES DE SEGURANÇA
+# ========================================
+
+MAX_TENTATIVAS = 5
+TEMPO_BLOQUEIO = 15
 
 
 # ========================================
@@ -93,6 +104,103 @@ def validar_email(email, verificar_dominio=True):
 
 
 # ========================================
+# CONTROLE DE TENTATIVAS DE LOGIN
+# ========================================
+
+def buscar_controle_login(email):
+
+    agora = datetime.utcnow()
+
+    comando = insert(TentativaLogin).values(
+        email=email,
+        tentativas=0,
+        criado_em=agora,
+        atualizado_em=agora
+    ).on_conflict_do_nothing(
+        index_elements=["email"]
+    )
+
+    db.session.execute(comando)
+
+    controle = TentativaLogin.query.filter_by(
+        email=email
+    ).with_for_update().one()
+
+    return controle
+
+
+def verificar_bloqueio(controle):
+
+    agora = datetime.utcnow()
+
+    if controle.bloqueado_ate:
+
+        if controle.bloqueado_ate > agora:
+
+            segundos = (
+                controle.bloqueado_ate - agora
+            ).total_seconds()
+
+            minutos = max(
+                1,
+                int((segundos + 59) // 60)
+            )
+
+            db.session.rollback()
+
+            raise TooManyRequests(
+                f"Muitas tentativas de login. "
+                f"Tente novamente em {minutos} minuto(s)."
+            )
+
+        controle.tentativas = 0
+        controle.bloqueado_ate = None
+
+    elif controle.ultima_tentativa:
+
+        limite = agora - timedelta(
+            minutes=TEMPO_BLOQUEIO
+        )
+
+        if controle.ultima_tentativa <= limite:
+            controle.tentativas = 0
+
+
+def registrar_falha_login(controle):
+
+    agora = datetime.utcnow()
+
+    controle.tentativas += 1
+    controle.ultima_tentativa = agora
+
+    bloqueado = controle.tentativas >= MAX_TENTATIVAS
+
+    if bloqueado:
+        controle.bloqueado_ate = agora + timedelta(
+            minutes=TEMPO_BLOQUEIO
+        )
+
+    db.session.commit()
+
+    if bloqueado:
+        raise TooManyRequests(
+            "Muitas tentativas de login. "
+            "Tente novamente em 15 minutos."
+        )
+
+    raise Unauthorized(
+        "E-mail ou senha inválidos."
+    )
+
+
+def limpar_tentativas_login(controle):
+
+    controle.tentativas = 0
+    controle.bloqueado_ate = None
+    controle.ultima_tentativa = None
+
+
+# ========================================
 # SERVIÇO DE AUTENTICAÇÃO
 # ========================================
 
@@ -117,64 +225,83 @@ class AuthService:
         if not isinstance(senha, str) or not senha:
             raise BadRequest("Senha é obrigatória.")
 
-        if len(senha) > 128:
-            raise Unauthorized("E-mail ou senha inválidos.")
-
-        # Validar e normalizar e-mail sem consultar DNS
         email_validado = validar_email(
             email,
             verificar_dominio=False
         )
 
-        # Buscar usuário
-        usuario = Usuario.query.filter_by(
-            email=email_validado
-        ).first()
-
-        # Validar credenciais
-        if not usuario or not check_password_hash(
-            usuario.senha_hash,
-            senha
-        ):
-            raise Unauthorized("E-mail ou senha inválidos.")
-
-        # Verificar situação do usuário
-        if not usuario.ativo or usuario.deletado_em is not None:
-            raise Unauthorized("Usuário desativado.")
-
-        # Verificar situação da empresa
-        if usuario.empresa and (
-            not usuario.empresa.ativo
-            or usuario.empresa.deletado_em is not None
-        ):
-            raise Unauthorized("Empresa desativada.")
-
-        # Gerar token de acesso
-        token = create_access_token(
-            identity=str(usuario.id),
-            additional_claims={
-                "empresa_id": usuario.empresa_id,
-                "tipo": usuario.tipo
-            }
-        )
-
-        # Atualizar último acesso
         try:
+
+            # Buscar controle de tentativas
+            controle = buscar_controle_login(
+                email_validado
+            )
+
+            # Verificar bloqueio temporário
+            verificar_bloqueio(controle)
+
+            # Buscar usuário
+            usuario = Usuario.query.filter_by(
+                email=email_validado
+            ).first()
+
+            # Validar credenciais
+            if (
+                len(senha) > 128
+                or not usuario
+                or not check_password_hash(
+                    usuario.senha_hash,
+                    senha
+                )
+            ):
+                registrar_falha_login(controle)
+
+            # Verificar situação do usuário
+            if (
+                not usuario.ativo
+                or usuario.deletado_em is not None
+            ):
+                raise Unauthorized(
+                    "Usuário desativado."
+                )
+
+            # Verificar situação da empresa
+            if usuario.empresa and (
+                not usuario.empresa.ativo
+                or usuario.empresa.deletado_em is not None
+            ):
+                raise Unauthorized(
+                    "Empresa desativada."
+                )
+
+            # Gerar token de acesso
+            token = create_access_token(
+                identity=str(usuario.id),
+                additional_claims={
+                    "empresa_id": usuario.empresa_id,
+                    "tipo": usuario.tipo
+                }
+            )
+
+            # Limpar tentativas após login bem-sucedido
+            limpar_tentativas_login(controle)
+
+            # Atualizar último acesso
             usuario.ultimo_login = datetime.utcnow()
+
             db.session.commit()
+
+            return {
+                "access_token": token,
+                "usuario": {
+                    "id": usuario.id,
+                    "nome": usuario.nome
+                }
+            }
 
         except Exception:
             db.session.rollback()
             raise
-
-        # Retornar dados de autenticação
-        return {
-            "access_token": token,
-            "usuario": {
-                "id": usuario.id,
-                "nome": usuario.nome
-            }
-        }
 
     # ========================================
     # CADASTRO DE USUÁRIO
@@ -184,7 +311,9 @@ class AuthService:
     def register(dados):
 
         if not isinstance(dados, dict):
-            raise BadRequest("Dados de cadastro inválidos.")
+            raise BadRequest(
+                "Dados de cadastro inválidos."
+            )
 
         nome = dados.get("nome")
         email = dados.get("email")
@@ -215,7 +344,7 @@ class AuthService:
         if usuario_existente:
             raise BadRequest("E-mail já cadastrado.")
 
-        # Criar usuário com permissões definidas pelo servidor
+        # Criar usuário
         usuario = Usuario(
             nome=nome,
             email=email_validado,
