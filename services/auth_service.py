@@ -19,9 +19,9 @@ def validar_senha(senha):
     if not isinstance(senha, str):
         raise BadRequest("Informe uma senha válida.")
 
-    if len(senha) < 15:
+    if len(senha) < 6:
         raise BadRequest(
-            "A senha deve ter no mínimo 15 caracteres."
+            "A senha deve ter no mínimo 6 caracteres."
         )
 
     if len(senha) > 128:
@@ -29,24 +29,34 @@ def validar_senha(senha):
             "A senha deve ter no máximo 128 caracteres."
         )
 
-    senha_normalizada = senha.lower()
-
     if len(set(senha)) == 1:
         raise BadRequest(
             "A senha não pode conter apenas caracteres repetidos."
         )
 
     senhas_comuns = [
+        "123456",
+        "12345678",
+        "123456789",
+        "1234567890",
         "123456789012345",
         "123456789123456",
         "1234567890123456",
+        "654321",
+        "abcdef",
+        "senha123",
         "senha1234567890",
+        "password",
+        "password123",
         "password123456789",
+        "qwerty",
         "qwerty123456789",
-        "abcdefghijklmnop"
+        "abcdefghijklmnop",
+        "admin123",
+        "abc123"
     ]
 
-    if senha_normalizada in senhas_comuns:
+    if senha.lower() in senhas_comuns:
         raise BadRequest(
             "Senha muito comum. Escolha uma senha mais segura."
         )
