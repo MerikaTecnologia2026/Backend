@@ -185,7 +185,7 @@ def registrar_falha_login(controle):
     if bloqueado:
         raise TooManyRequests(
             "Muitas tentativas de login. "
-            "Tente novamente em 05 minutos."
+            f"Tente novamente em {TEMPO_BLOQUEIO} minutos."
         )
 
     raise Unauthorized(
@@ -240,10 +240,10 @@ class AuthService:
             # Verificar bloqueio temporário
             verificar_bloqueio(controle)
 
-            # Buscar usuário
+            # Buscar usuário com proteção de concorrência
             usuario = Usuario.query.filter_by(
                 email=email_validado
-            ).first()
+            ).with_for_update().first()
 
             # Validar credenciais
             if (
@@ -274,12 +274,13 @@ class AuthService:
                     "Empresa desativada."
                 )
 
-            # Gerar token de acesso
+            # Gerar token de acesso com controle de versão
             token = create_access_token(
                 identity=str(usuario.id),
                 additional_claims={
                     "empresa_id": usuario.empresa_id,
-                    "tipo": usuario.tipo
+                    "tipo": usuario.tipo,
+                    "token_version": usuario.token_version
                 }
             )
 

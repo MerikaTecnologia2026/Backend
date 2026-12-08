@@ -23,3 +23,8 @@ __pycache__/
 *.bin
 *.onnx
 *.safetensorsuploads/
+
+
+# Credenciais Gmail API
+credentials.json
+token.json

@@ -3,9 +3,13 @@ from extensions import db
 
 
 class Usuario(db.Model):
+
     __tablename__ = "usuarios"
 
-    id = db.Column(db.Integer, primary_key=True)
+    id = db.Column(
+        db.Integer,
+        primary_key=True
+    )
 
     empresa_id = db.Column(
         db.Integer,
@@ -25,9 +29,10 @@ class Usuario(db.Model):
         nullable=False,
         index=True
     )
+
     telefone = db.Column(
-    db.String(20),
-    nullable=True
+        db.String(20),
+        nullable=True
     )
 
     cpf = db.Column(
@@ -39,6 +44,13 @@ class Usuario(db.Model):
     senha_hash = db.Column(
         db.String(255),
         nullable=False
+    )
+
+    token_version = db.Column(
+        db.Integer,
+        nullable=False,
+        default=0,
+        server_default="0"
     )
 
     tipo = db.Column(
