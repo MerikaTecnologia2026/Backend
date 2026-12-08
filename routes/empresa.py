@@ -5,6 +5,7 @@ from flask import Blueprint, request, jsonify, Response
 from flask_jwt_extended import (
     jwt_required,
     get_jwt_identity,
+    get_jwt,
     create_access_token
 )
 from models.empresa import Empresa
@@ -116,7 +117,8 @@ def register():
             identity=str(usuario.id),
             additional_claims={
                 "empresa_id": empresa.id,
-                "tipo": usuario.tipo
+                "tipo": usuario.tipo,
+                "token_version": get_jwt().get("token_version", 0)
             }
         )
 

@@ -1,11 +1,9 @@
-
-
-
 from exceptions.api_exception import BadRequest
 from werkzeug.security import generate_password_hash, check_password_hash
 
 from models.usuario import Usuario
-from services.auth_service import AuthService
+from models.recuperacao_senha import RecuperacaoSenha
+from services.auth_service import AuthService, validar_senha
 
 from extensions import db
 
@@ -34,7 +32,6 @@ class UsuarioService:
 
         return usuario
 
-    
     @staticmethod
     def atualizar(usuario_id, dados):
 
@@ -101,14 +98,12 @@ class UsuarioService:
             db.session.rollback()
             raise
 
+    # ========================================
+    # ALTERAÇÃO DE SENHA
+    # ========================================
 
     @staticmethod
     def alterar_senha(usuario_id, dados):
-
-        usuario = db.session.get(Usuario, usuario_id)
-
-        if not usuario:
-            raise ValueError("Usuário não encontrado.")
 
         if not isinstance(dados, dict):
             raise BadRequest("Dados inválidos.")
@@ -119,29 +114,58 @@ class UsuarioService:
         if not isinstance(senha_atual, str) or not senha_atual:
             raise BadRequest("Informe sua senha atual.")
 
-        if not isinstance(nova_senha, str) or not nova_senha:
-            raise BadRequest("Informe a nova senha.")
-
-        if not check_password_hash(usuario.senha_hash, senha_atual):
+        if len(senha_atual) > 128:
             raise BadRequest("Senha atual incorreta.")
 
-        if len(nova_senha) < 8:
-            raise BadRequest(
-                "A nova senha deve ter pelo menos 8 caracteres."
-            )
-
-        if senha_atual == nova_senha:
-            raise BadRequest(
-                "A nova senha deve ser diferente da senha atual."
-            )
-
-        usuario.senha_hash = generate_password_hash(nova_senha)
+        # Utilizar a mesma validação do cadastro
+        validar_senha(nova_senha)
 
         try:
+
+            # Buscar usuário com proteção de concorrência
+            usuario = Usuario.query.filter_by(
+                id=usuario_id
+            ).populate_existing().with_for_update().first()
+
+            if not usuario:
+                raise ValueError("Usuário não encontrado.")
+
+            if not usuario.ativo or usuario.deletado_em is not None:
+                raise BadRequest("Usuário desativado.")
+
+            # Validar senha atual
+            if not check_password_hash(
+                usuario.senha_hash,
+                senha_atual
+            ):
+                raise BadRequest("Senha atual incorreta.")
+
+            # Impedir utilização da mesma senha
+            if senha_atual == nova_senha:
+                raise BadRequest(
+                    "A nova senha deve ser diferente da senha atual."
+                )
+
+            # Atualizar senha
+            usuario.senha_hash = generate_password_hash(
+                nova_senha
+            )
+
+            # Invalidar todos os tokens anteriores
+            usuario.token_version += 1
+
+            # Invalidar códigos de recuperação pendentes
+            RecuperacaoSenha.query.filter_by(
+                usuario_id=usuario.id,
+                utilizado=False
+            ).update({
+                "utilizado": True
+            })
+
             db.session.commit()
+
+            return True
+
         except Exception:
             db.session.rollback()
             raise
-
-        return True
-

@@ -30,6 +30,7 @@ from routes.despesa import despesa_bp
 from routes.receita import receita_bp
 from models.despesa_recorrencia import DespesaRecorrencia
 from models.tentativa_login import TentativaLogin
+from models.recuperacao_senha import RecuperacaoSenha
 from routes.venda import venda_bp
 from routes.forma_pagamento import forma_pagamento_bp
 from routes.taxa_pagamento import taxa_pagamento_bp

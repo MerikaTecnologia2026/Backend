@@ -1,6 +1,7 @@
 from flask import Blueprint, request, jsonify
 
 from services.auth_service import AuthService
+from services.recuperacao_senha_service import RecuperacaoSenhaService
 from exceptions.api_exception import BadRequest
 
 
@@ -42,3 +43,41 @@ def register():
         "mensagem": "Usuário cadastrado com sucesso.",
         "id": usuario.id
     }), 201
+
+
+# ========================================
+# SOLICITAR RECUPERAÇÃO DE SENHA
+# ========================================
+
+@auth_bp.route("/recuperar-senha", methods=["POST"])
+def recuperar_senha():
+
+    dados = request.get_json(silent=True)
+
+    if not isinstance(dados, dict):
+        raise BadRequest("Dados inválidos.")
+
+    resultado = RecuperacaoSenhaService.solicitar_codigo(
+        dados
+    )
+
+    return jsonify(resultado), 200
+
+
+# ========================================
+# REDEFINIR SENHA
+# ========================================
+
+@auth_bp.route("/redefinir-senha", methods=["POST"])
+def redefinir_senha():
+
+    dados = request.get_json(silent=True)
+
+    if not isinstance(dados, dict):
+        raise BadRequest("Dados inválidos.")
+
+    resultado = RecuperacaoSenhaService.redefinir_senha(
+        dados
+    )
+
+    return jsonify(resultado), 200
