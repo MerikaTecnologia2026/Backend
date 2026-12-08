@@ -18,7 +18,7 @@ from exceptions.api_exception import BadRequest, Unauthorized
 # ========================================
 
 MAX_TENTATIVAS = 5
-TEMPO_BLOQUEIO = 15
+TEMPO_BLOQUEIO = 5
 
 
 # ========================================
@@ -185,7 +185,7 @@ def registrar_falha_login(controle):
     if bloqueado:
         raise TooManyRequests(
             "Muitas tentativas de login. "
-            "Tente novamente em 15 minutos."
+            "Tente novamente em 05 minutos."
         )
 
     raise Unauthorized(
