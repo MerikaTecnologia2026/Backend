@@ -164,10 +164,12 @@ class RecuperacaoSenhaService:
                 )
             )
 
-        except Exception:
+        except Exception as erro:
 
             current_app.logger.error(
-                "Falha no envio do e-mail de recuperação."
+                "Falha no envio do e-mail de recuperação. "
+                "Tipo do erro: %s",
+                type(erro).__name__
             )
 
         return {
