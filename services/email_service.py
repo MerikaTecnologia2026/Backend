@@ -2,6 +2,7 @@ import os
 import json
 import base64
 
+from flask import current_app
 from email.message import EmailMessage
 from google.oauth2.credentials import Credentials
 from google.auth.transport.requests import Request
@@ -26,13 +27,94 @@ class EmailService:
                 "Credenciais do Gmail não configuradas."
             )
 
-        credenciais = Credentials.from_authorized_user_info(
-            json.loads(token_json),
-            EmailService.SCOPES
+        try:
+            dados = json.loads(token_json)
+
+        except json.JSONDecodeError:
+            current_app.logger.error(
+                "GMAIL_TOKEN_JSON possui formato JSON inválido."
+            )
+
+            raise ValueError(
+                "Formato das credenciais inválido."
+            ) from None
+
+        if not isinstance(dados, dict):
+            current_app.logger.error(
+                "GMAIL_TOKEN_JSON não contém um objeto JSON."
+            )
+
+            raise ValueError(
+                "Estrutura das credenciais inválida."
+            )
+
+        campos_obrigatorios = [
+            "refresh_token",
+            "client_id",
+            "client_secret",
+            "token_uri"
+        ]
+
+        campos_ausentes = [
+            campo
+            for campo in campos_obrigatorios
+            if not isinstance(dados.get(campo), str)
+            or not dados[campo].strip()
+        ]
+
+        if campos_ausentes:
+
+            current_app.logger.error(
+                "Campos ausentes ou inválidos no Gmail: %s",
+                ", ".join(campos_ausentes)
+            )
+
+            raise ValueError(
+                "Credenciais do Gmail incompletas."
+            )
+
+        current_app.logger.info(
+            "Estrutura das credenciais Gmail validada."
         )
 
+        try:
+
+            credenciais = Credentials.from_authorized_user_info(
+                dados,
+                EmailService.SCOPES
+            )
+
+        except Exception as erro:
+
+            current_app.logger.error(
+                "Erro ao carregar credenciais Gmail: %s",
+                type(erro).__name__
+            )
+
+            raise
+
         if not credenciais.valid:
-            credenciais.refresh(Request())
+
+            current_app.logger.info(
+                "Renovando token de acesso do Gmail."
+            )
+
+            try:
+
+                credenciais.refresh(Request())
+
+            except Exception as erro:
+
+                current_app.logger.error(
+                    "Erro ao renovar token Gmail: %s",
+                    type(erro).__name__
+                )
+
+                raise
+
+        current_app.logger.info(
+            "Autenticação Gmail realizada com sucesso."
+        )
 
         return credenciais
 
@@ -64,5 +146,9 @@ class EmailService:
             userId="me",
             body={"raw": mensagem_codificada}
         ).execute()
+
+        current_app.logger.info(
+            "E-mail enviado com sucesso pela Gmail API."
+        )
 
         return resultado
