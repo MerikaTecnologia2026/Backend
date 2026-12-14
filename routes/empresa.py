@@ -43,12 +43,18 @@ def obter_empresa_id():
     return usuario.empresa_id
 
 
+
 def resposta_empresa(empresa):
+    tipo_pessoa = empresa.tipo_pessoa
+    documento = empresa.documento
+
     return {
         "id": empresa.id,
         "nome": empresa.nome,
-        "tipo_pessoa": empresa.tipo_pessoa,
-        "documento": empresa.documento,
+        "tipo_pessoa": tipo_pessoa,
+        "documento": documento,
+        "cpf": documento if tipo_pessoa == "PF" else None,
+        "cnpj": documento if tipo_pessoa == "PJ" else None,
         "email": empresa.email,
         "telefone": empresa.telefone,
         "cidade": empresa.cidade,
@@ -58,8 +64,9 @@ def resposta_empresa(empresa):
         "site": empresa.site,
         "instagram": empresa.instagram,
         "slogan": empresa.slogan,
-        "logo": f"/empresa/logo" if empresa.logo else None,
+        "logo": "/empresa/logo" if empresa.logo else None,
     }
+
 
 
 def tratar_erro(erro):
