@@ -47,7 +47,8 @@ def resposta_empresa(empresa):
     return {
         "id": empresa.id,
         "nome": empresa.nome,
-        "cnpj": empresa.cnpj,
+        "tipo_pessoa": empresa.tipo_pessoa,
+        "documento": empresa.documento,
         "email": empresa.email,
         "telefone": empresa.telefone,
         "cidade": empresa.cidade,
@@ -72,9 +73,16 @@ def tratar_erro(erro):
         db.session.rollback()
         logger.exception("Erro de integridade no banco")
 
-        return jsonify({
-            "erro": "Já existe um registro com esses dados."
-        }), 409
+        detalhe = str(getattr(erro, "orig", erro)).lower()
+
+        if "(documento)" in detalhe:
+            mensagem = "Já existe um cadastro com este CPF/CNPJ."
+        elif "(email)" in detalhe:
+            mensagem = "Já existe um cadastro com este e-mail."
+        else:
+            mensagem = "Já existe um registro com esses dados."
+
+        return jsonify({"erro": mensagem}), 409
 
     if isinstance(erro, SQLAlchemyError):
         db.session.rollback()

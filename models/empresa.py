@@ -9,8 +9,10 @@ class Empresa(db.Model):
 
     nome = db.Column(db.String(150), nullable=False)
 
-    cnpj = db.Column(db.String(18), unique=True, nullable=False, index=True)
+    tipo_pessoa = db.Column(db.String(2), nullable=False, default="PJ")
 
+    documento = db.Column(db.String(14), unique=True, nullable=False, index=True)
+    
     endereco = db.Column(db.String(255))
 
     cidade = db.Column(db.String(100))
